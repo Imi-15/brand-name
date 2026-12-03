@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Collection &mdash; Aurelle</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="sec" style="padding-top:54px;">
+    <div class="sh">
+      <div>
+        <span class="lb">Collection 04</span>
+        <h1 class="d" id="collection-title" style="margin-top:6px;">All pieces</h1>
+      </div>
+      <span class="lb" id="results-count"></span>
+    </div>
+
+    <div class="shop-controls">
+      <div class="tb" id="filter-tabs"></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+        <input type="search" id="catalog-search" class="input-box" placeholder="Search shirts or joggers..." style="min-width:210px;">
+        <select id="catalog-sort" class="select-box" aria-label="Sort products">
+          <option value="featured">Sort: Featured</option>
+          <option value="price-asc">Price: Low to High</option>
+          <option value="price-desc">Price: High to Low</option>
+          <option value="name-asc">Name: A to Z</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid" id="catalog-grid"></div>
+    <div id="catalog-empty" style="display:none;text-align:center;padding:72px 0;color:var(--mute);">
+      <p class="d" style="font-size:26px;margin-bottom:18px;">No pieces match your filter.</p>
+      <button type="button" class="btn sm" id="reset-filters-btn">Reset Filters</button>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      const { products, renderHeader, renderFooter, createProductCardHTML, bindQuickAdd, observeReveals } = window.StoreApp;
+      const params = new URLSearchParams(window.location.search);
+      let activeCollection = params.get('collection') || 'all';
+      let searchQuery = params.get('q') || '';
+      let sortMode = 'featured';
+
+      const collectionLabels = [
+        { id: 'all', label: 'All' },
+        { id: 's', label: 'Shirts' },
+        { id: 'j', label: 'Joggers' }
+      ];
+
+      renderHeader(activeCollection);
+      renderFooter();
+
+      const tabsEl = document.getElementById('filter-tabs');
+      const titleEl = document.getElementById('collection-title');
+      const countEl = document.getElementById('results-count');
+      const gridEl = document.getElementById('catalog-grid');
+      const emptyEl = document.getElementById('catalog-empty');
+      const searchInput = document.getElementById('catalog-search');
+      const sortSelect = document.getElementById('catalog-sort');
+
+      searchInput.value = searchQuery;
+
+      function renderTabs() {
+        tabsEl.innerHTML = collectionLabels.map((c) => `
+          <button type="button" class="${c.id === activeCollection ? 'on' : ''}" data-col="${c.id}">
+            ${c.label}
+          </button>
+        `).join('');
+        tabsEl.querySelectorAll('button[data-col]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeCollection = btn.dataset.col;
+            const nextUrl = new URL(window.location.href);
+            nextUrl.searchParams.set('collection', activeCollection);
+            window.history.replaceState({}, '', nextUrl);
+            renderHeader(activeCollection);
+            renderTabs();
+            renderProducts();
+          });
+        });
+      }
+
+      function renderProducts() {
+        const colObj = collectionLabels.find((c) => c.id === activeCollection);
+        titleEl.textContent = activeCollection === 'all' ? 'All pieces' : (colObj ? colObj.label : 'Collection');
+
+        let list = products.filter((p) => {
+          if (activeCollection !== 'all' && p.kind !== activeCollection) return false;
+          if (searchQuery) {
+            const q = searchQuery.toLowerCase();
+            return p.title.toLowerCase().includes(q) || (p.subtitle || '').toLowerCase().includes(q);
+          }
+          return true;
+        });
+
+        if (sortMode === 'price-asc') {
+          list = [...list].sort((a, b) => a.price - b.price);
+        } else if (sortMode === 'price-desc') {
+          list = [...list].sort((a, b) => b.price - a.price);
+        } else if (sortMode === 'name-asc') {
+          list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+        }
+
+        countEl.textContent = `${list.length} piece${list.length === 1 ? '' : 's'}`;
+        if (list.length === 0) {
+          gridEl.innerHTML = '';
+          emptyEl.style.display = 'block';
+        } else {
+          emptyEl.style.display = 'none';
+          gridEl.innerHTML = list.map(createProductCardHTML).join('');
+          bindQuickAdd(gridEl);
+          observeReveals(gridEl);
+        }
+      }
+
+      searchInput.addEventListener('input', () => {
+        searchQuery = searchInput.value.trim();
+        renderProducts();
+      });
+
+      sortSelect.addEventListener('change', () => {
+        sortMode = sortSelect.value;
+        renderProducts();
+      });
+
+      document.getElementById('reset-filters-btn').addEventListener('click', () => {
+        activeCollection = 'all';
+        searchQuery = '';
+        sortMode = 'featured';
+        searchInput.value = '';
+        sortSelect.value = 'featured';
+        renderTabs();
+        renderProducts();
+      });
+
+      renderTabs();
+      renderProducts();
+    })();
+  </script>
+</body>
+</html>

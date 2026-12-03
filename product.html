@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Product &mdash; Aurelle</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="container">
+    <nav class="breadcrumb" id="pdp-breadcrumb"></nav>
+    <section class="pdp-grid" id="pdp-container"></section>
+
+    <section class="sec" style="padding-left:0;padding-right:0;border-top:1px solid var(--line);">
+      <div class="sh">
+        <h2 class="d">Pair with</h2>
+        <a href="shop.html?collection=all">View all</a>
+      </div>
+      <div class="grid" id="related-grid"></div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      const {
+        products,
+        escapeHTML,
+        formatMoney,
+        getProductById,
+        renderProductArt,
+        addToCart,
+        renderHeader,
+        renderFooter,
+        createProductCardHTML,
+        bindQuickAdd,
+        observeReveals
+      } = window.StoreApp;
+
+      const params = new URLSearchParams(window.location.search);
+      const product = getProductById(params.get('id'));
+      const colLabel = product.kind === 'j' ? 'Joggers' : 'Shirts';
+
+      renderHeader(product.kind);
+      renderFooter();
+      document.title = `${product.title} — Aurelle`;
+
+      document.getElementById('pdp-breadcrumb').innerHTML = `
+        <a href="index.html">Home</a>
+        <span>/</span>
+        <a href="shop.html?collection=${encodeURIComponent(product.kind)}">${escapeHTML(colLabel)}</a>
+        <span>/</span>
+        <span style="color:var(--ink);">${escapeHTML(product.title)}</span>
+      `;
+
+      let selectedSize = (product.sizes && product.sizes[0]) || 'M';
+      let qty = 1;
+
+      const pdpEl = document.getElementById('pdp-container');
+      pdpEl.innerHTML = `
+        <div class="pdp-visual">
+          <span class="tg">${escapeHTML(product.tag || '')}</span>
+          ${renderProductArt(product)}
+        </div>
+
+        <div class="pdp-details">
+          <div class="lb">${escapeHTML(colLabel)} &middot; ${escapeHTML(product.subtitle || '')}</div>
+          <h1 class="d pdp-title">${escapeHTML(product.title)}</h1>
+          <div class="pdp-price">${escapeHTML(formatMoney(product.price))}</div>
+
+          <div>
+            <span class="lb">Size: <strong id="selected-size-label" style="color:var(--ink);">${escapeHTML(selectedSize)}</strong></span>
+            <div class="size-grid" id="pdp-sizes">
+              ${(product.sizes || ['S', 'M', 'L', 'XL']).map((sz) => `
+                <button type="button" class="size-btn ${sz === selectedSize ? 'on' : ''}" data-size="${escapeHTML(sz)}">${escapeHTML(sz)}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <span class="lb">Quantity</span>
+            <div>
+              <div class="qty-stepper">
+                <button type="button" id="pdp-qty-dec" aria-label="Decrease quantity">&minus;</button>
+                <span id="pdp-qty-val">1</span>
+                <button type="button" id="pdp-qty-inc" aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pdp-actions">
+            <button type="button" class="btn full" id="pdp-add-btn">Add to bag</button>
+            <button type="button" class="btn outline full" id="pdp-buy-btn">Buy now &rarr; Checkout</button>
+          </div>
+
+          <div class="pdp-meta">
+            <p style="margin:0 0 18px;color:var(--ink);">${escapeHTML(product.description)}</p>
+            <details open>
+              <summary>Delivery &amp; Shipping</summary>
+              <p style="margin:10px 0 0;">Standard delivery in 2&ndash;5 business days. Complimentary delivery on orders over &#8358;200,000.</p>
+            </details>
+            <details>
+              <summary>Care &amp; Returns</summary>
+              <p style="margin:10px 0 0;">14-day unworn returns with tags intact. Gentle cold wash or dry clean.</p>
+            </details>
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll('#pdp-sizes .size-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedSize = btn.dataset.size;
+          document.getElementById('selected-size-label').textContent = selectedSize;
+          document.querySelectorAll('#pdp-sizes .size-btn').forEach((b) => b.classList.remove('on'));
+          btn.classList.add('on');
+        });
+      });
+
+      const qtyVal = document.getElementById('pdp-qty-val');
+      document.getElementById('pdp-qty-dec').addEventListener('click', () => {
+        qty = Math.max(1, qty - 1);
+        qtyVal.textContent = qty;
+      });
+      document.getElementById('pdp-qty-inc').addEventListener('click', () => {
+        qty = Math.min(20, qty + 1);
+        qtyVal.textContent = qty;
+      });
+
+      document.getElementById('pdp-add-btn').addEventListener('click', () => {
+        addToCart(product.id, selectedSize, qty, true);
+      });
+
+      document.getElementById('pdp-buy-btn').addEventListener('click', () => {
+        addToCart(product.id, selectedSize, qty, false);
+        window.location.href = 'checkout.html';
+      });
+
+      const related = products.filter((p) => p.id !== product.id).slice(0, 4);
+      const relatedEl = document.getElementById('related-grid');
+      relatedEl.innerHTML = related.map(createProductCardHTML).join('');
+      bindQuickAdd(relatedEl);
+      observeReveals(relatedEl);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aurelle &middot; Shirts &amp; Joggers</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <section class="hero">
+    <div class="hl">
+      <span class="lb" style="color:var(--mute);">The art of dressing well &middot; Collection 04</span>
+      <h1 class="d">Nothing to prove.<br>Everything to wear.</h1>
+      <p>Exceptional shirts and joggers. Unscripted days. A quiet expression of modern ease.</p>
+      <a class="btn" href="#edit" style="align-self:flex-start;">Discover the collection <span>&nearr;</span></a>
+    </div>
+    <div class="hr">
+      <svg viewBox="0 0 600 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="w1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fbf0da"/>
+            <stop offset="1" stop-color="#ebd3ab"/>
+          </linearGradient>
+          <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#bfdcf0"/>
+            <stop offset="1" stop-color="#e8e2d0"/>
+          </linearGradient>
+        </defs>
+        <rect width="600" height="720" fill="url(#w1)"/>
+        <path d="M60 330V190a90 90 0 0 1 180 0V330Z" fill="url(#sk)"/>
+        <path d="M110 330c-6-60 8-110 22-150 14 40 28 90 22 150ZM176 330c-4-40 4-70 14-96 10 26 18 56 14 96Z" fill="#6c9a6e"/>
+        <path d="M44 340V190a106 106 0 0 1 212 0V340Z" fill="none" stroke="#d2b28a" stroke-width="12"/>
+        <path d="M360 0L600 0 600 300Z" fill="#fff" opacity=".4"/>
+        <path d="M300 0L370 0 600 420 600 520Z" fill="#fff" opacity=".25"/>
+        <path d="M0 610H600V720H0Z" fill="#d9b88f"/>
+        <path d="M0 610H600" stroke="#bf9d73" stroke-width="6"/>
+        <path d="M330 190L420 232 510 190" stroke="#7a5a3e" stroke-width="8" fill="none" stroke-linecap="round"/>
+        <path d="M420 232V214Q420 198 432 198" stroke="#6b4a35" stroke-width="4" fill="none"/>
+        <ellipse cx="420" cy="590" rx="110" ry="12" fill="#000" opacity=".15"/>
+        <g id="hero-garment" transform="translate(330 196) scale(1.5)"></g>
+      </svg>
+    </div>
+  </section>
+
+  <section class="sec" id="edit">
+    <div class="sh">
+      <h2 class="d">The current edit</h2>
+      <div class="tb" id="tb">
+        <button type="button" data-f="all" class="on">All</button>
+        <button type="button" data-f="s">Shirts</button>
+        <button type="button" data-f="j">Joggers</button>
+      </div>
+    </div>
+    <div class="grid" id="gr"></div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      const { products, garmentPaths, renderHeader, renderFooter, createProductCardHTML, bindQuickAdd, observeReveals } = window.StoreApp;
+      renderHeader('all');
+      renderFooter();
+
+      const heroG = document.getElementById('hero-garment');
+      if (heroG) heroG.innerHTML = garmentPaths('s', '#efe6d2');
+
+      const gridEl = document.getElementById('gr');
+      gridEl.innerHTML = products.map(createProductCardHTML).join('');
+      bindQuickAdd(gridEl);
+      observeReveals(gridEl);
+
+      function filterCards(kind) {
+        gridEl.querySelectorAll('.card').forEach((card) => {
+          card.style.display = (kind === 'all' || card.dataset.k === kind) ? '' : 'none';
+        });
+        document.querySelectorAll('#tb button').forEach((btn) => {
+          btn.classList.toggle('on', btn.dataset.f === kind);
+        });
+      }
+
+      document.querySelectorAll('#tb button').forEach((btn) => {
+        btn.addEventListener('click', () => filterCards(btn.dataset.f));
+      });
+    })();
+  </script>
+</body>
+</html>

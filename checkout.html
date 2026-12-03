@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Checkout &mdash; Aurelle</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="ann">Demo Checkout &mdash; Simulated locally for client walkthroughs (no real payment is processed)</div>
+  <div id="site-header"></div>
+
+  <main class="container" id="checkout-main"></main>
+
+  <div id="site-footer"></div>
+
+  <script src="js/products.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (function () {
+      const {
+        products,
+        escapeHTML,
+        formatMoney,
+        renderProductArt,
+        getCart,
+        saveCart,
+        getCartTotals,
+        renderHeader,
+        renderFooter,
+        showToast,
+        ORDER_KEY
+      } = window.StoreApp;
+
+      renderHeader('');
+      renderFooter();
+
+      const mainEl = document.getElementById('checkout-main');
+      const params = new URLSearchParams(window.location.search);
+
+      let shippingMethod = 'standard';
+      let paymentMethod = 'card';
+      let discountRate = 0;
+      let appliedCode = '';
+
+      function calcShipping(subtotal) {
+        if (shippingMethod === 'pickup') return 0;
+        if (shippingMethod === 'express') return 12000;
+        return subtotal >= 200000 ? 0 : 5000;
+      }
+
+      function renderConfirmation(order) {
+        mainEl.innerHTML = `
+          <div class="confirmation-box">
+            <div class="lb" style="margin-bottom:10px;">Order Confirmed (Demo)</div>
+            <h1 class="d" style="font-size:38px;margin-bottom:12px;">Thank you, ${escapeHTML(order.customer.firstName)}.</h1>
+            <p style="margin:0 0 28px;color:var(--mute);">
+              Order <strong style="color:var(--ink);">#${escapeHTML(order.id)}</strong> has been recorded. A demo receipt has been generated for
+              <strong style="color:var(--ink);">${escapeHTML(order.customer.email)}</strong>.
+            </p>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:24px;">
+              <div>
+                <div class="lb" style="margin-bottom:8px;">Shipping To</div>
+                <div style="font-size:13px;line-height:1.7;">
+                  ${escapeHTML(order.customer.firstName)} ${escapeHTML(order.customer.lastName)}<br>
+                  ${escapeHTML(order.customer.address)}${order.customer.apartment ? ', ' + escapeHTML(order.customer.apartment) : ''}<br>
+                  ${escapeHTML(order.customer.city)}, ${escapeHTML(order.customer.state)}<br>
+                  ${escapeHTML(order.customer.country)} &middot; ${escapeHTML(order.customer.phone)}
+                </div>
+              </div>
+              <div>
+                <div class="lb" style="margin-bottom:8px;">Delivery &amp; Payment</div>
+                <div style="font-size:13px;line-height:1.7;">
+                  Method: <strong>${escapeHTML(order.shippingLabel)}</strong><br>
+                  Payment: <strong>${escapeHTML(order.paymentLabel)}</strong><br>
+                  Status: <strong>Confirmed (Demo)</strong>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:24px;">
+              <div class="lb" style="margin-bottom:8px;">Items Ordered</div>
+              ${order.items.map((item) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;">
+                  <span>${escapeHTML(item.title)} (${escapeHTML(item.size)}) &times; ${item.qty}</span>
+                  <span>${escapeHTML(formatMoney(item.price * item.qty))}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div style="margin-bottom:30px;">
+              <div class="summary-line"><span>Subtotal</span><span>${escapeHTML(formatMoney(order.subtotal))}</span></div>
+              ${order.discount > 0 ? `<div class="summary-line"><span>Promo (${escapeHTML(order.promoCode)})</span><span>&minus;${escapeHTML(formatMoney(order.discount))}</span></div>` : ''}
+              <div class="summary-line"><span>Shipping</span><span>${order.shippingCost === 0 ? 'Complimentary' : escapeHTML(formatMoney(order.shippingCost))}</span></div>
+              <div class="summary-line total d"><span>Total Paid</span><span>${escapeHTML(formatMoney(order.total))}</span></div>
+            </div>
+
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <a href="shop.html?collection=all" class="btn" id="clear-order-continue">Continue shopping</a>
+              <button type="button" class="btn outline" onclick="window.print()">Print receipt</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('clear-order-continue').addEventListener('click', () => {
+          sessionStorage.removeItem(ORDER_KEY);
+        });
+      }
+
+      function renderEmptyCart() {
+        mainEl.innerHTML = `
+          <div style="text-align:center;padding:96px 16px;">
+            <h1 class="d" style="font-size:40px;margin-bottom:12px;">Your bag is empty</h1>
+            <p style="color:var(--mute);margin:0 0 28px;">Select pieces from the collection or load sample items to preview checkout.</p>
+            <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
+              <a href="shop.html?collection=all" class="btn">Browse collection</a>
+              <button type="button" class="btn outline" id="load-sample-cart">Load sample bag</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('load-sample-cart').addEventListener('click', () => {
+          const sample = [products[0], products[4]].filter(Boolean).map((p) => ({
+            id: p.id,
+            title: p.title,
+            price: p.price,
+            size: (p.sizes && p.sizes[0]) || 'M',
+            qty: 1
+          }));
+          saveCart(sample);
+          renderCheckout();
+        });
+      }
+
+      function renderSummaryPanel() {
+        const cart = getCart();
+        const { subtotal } = getCartTotals(cart);
+        const discount = Math.round(subtotal * discountRate);
+        const shippingCost = calcShipping(subtotal);
+        const total = Math.max(0, subtotal - discount + shippingCost);
+
+        const summaryEl = document.getElementById('summary-totals');
+        if (!summaryEl) return;
+        summaryEl.innerHTML = `
+          <div class="summary-line"><span>Subtotal</span><span>${escapeHTML(formatMoney(subtotal))}</span></div>
+          ${discount > 0 ? `<div class="summary-line"><span>Discount (${escapeHTML(appliedCode)})</span><span>&minus;${escapeHTML(formatMoney(discount))}</span></div>` : ''}
+          <div class="summary-line"><span>Shipping</span><span>${shippingCost === 0 ? 'Complimentary' : escapeHTML(formatMoney(shippingCost))}</span></div>
+          <div class="summary-line total d"><span>Total</span><span>${escapeHTML(formatMoney(total))}</span></div>
+        `;
+        const submitBtn = document.getElementById('complete-order-btn');
+        if (submitBtn) submitBtn.textContent = `Complete Order · ${formatMoney(total)}`;
+      }
+
+      function renderPaymentPanel() {
+        const panel = document.getElementById('payment-panel');
+        if (!panel) return;
+        if (paymentMethod === 'card') {
+          panel.innerHTML = `
+            <p style="margin:0 0 10px;font-size:13px;color:var(--mute);">Simulated card authorization for demo walkthroughs (do not enter real card numbers):</p>
+            <div style="font-size:13px;line-height:1.8;">
+              Test Card: <strong>Visa &bull;&bull;&bull;&bull; 4242</strong> &middot; Exp <strong>12/28</strong><br>
+              Verification: <strong>Simulated 3DS Pass</strong>
+            </div>
+          `;
+        } else if (paymentMethod === 'transfer') {
+          panel.innerHTML = `
+            <p style="margin:0 0 10px;font-size:13px;color:var(--mute);">Transfer the total to the demo account below and complete your order:</p>
+            <div style="font-size:13px;line-height:1.8;">
+              Bank: <strong>Demo Bank NG</strong><br>
+              Account Name: <strong>AURELLE ATELIER LTD</strong><br>
+              Account Number: <strong>0123456789</strong>
+            </div>
+          `;
+        } else {
+          panel.innerHTML = `
+            <p style="margin:0;font-size:13px;color:var(--mute);">Settle via POS or cash upon courier arrival at your shipping address.</p>
+          `;
+        }
+      }
+
+      function renderCheckout() {
+        if (params.get('confirmed') === '1') {
+          const saved = sessionStorage.getItem(ORDER_KEY);
+          if (saved) {
+            renderConfirmation(JSON.parse(saved));
+            return;
+          }
+        }
+
+        const cart = getCart();
+        if (cart.length === 0) {
+          renderEmptyCart();
+          return;
+        }
+
+        mainEl.innerHTML = `
+          <form class="checkout-layout" id="checkout-form" novalidate>
+            <div>
+              <div class="checkout-section">
+                <h2 class="d checkout-heading">1. Contact Information</h2>
+                <div class="form-grid">
+                  <div class="form-field">
+                    <label for="co-email">Email Address *</label>
+                    <input id="co-email" type="email" required placeholder="client@example.com">
+                  </div>
+                  <div class="form-field">
+                    <label for="co-phone">Phone Number *</label>
+                    <input id="co-phone" type="tel" required placeholder="+234 800 000 0000">
+                  </div>
+                </div>
+              </div>
+
+              <div class="checkout-section">
+                <h2 class="d checkout-heading">2. Shipping Address</h2>
+                <div class="form-grid">
+                  <div class="form-field">
+                    <label for="co-first">First Name *</label>
+                    <input id="co-first" type="text" required placeholder="Ada">
+                  </div>
+                  <div class="form-field">
+                    <label for="co-last">Last Name *</label>
+                    <input id="co-last" type="text" required placeholder="Okafor">
+                  </div>
+                  <div class="form-field full">
+                    <label for="co-address">Street Address *</label>
+                    <input id="co-address" type="text" required placeholder="14 Admiralty Way, Lekki Phase 1">
+                  </div>
+                  <div class="form-field full">
+                    <label for="co-apt">Apartment, Suite, etc. (Optional)</label>
+                    <input id="co-apt" type="text" placeholder="Residence 3B">
+                  </div>
+                  <div class="form-field">
+                    <label for="co-city">City *</label>
+                    <input id="co-city" type="text" required placeholder="Lagos">
+                  </div>
+                  <div class="form-field">
+                    <label for="co-state">State / Region *</label>
+                    <input id="co-state" type="text" required placeholder="Lagos State">
+                  </div>
+                  <div class="form-field full">
+                    <label for="co-country">Country</label>
+                    <select id="co-country">
+                      <option value="Nigeria">Nigeria</option>
+                      <option value="United Kingdom">United Kingdom</option>
+                      <option value="United States">United States</option>
+                      <option value="Canada">Canada</option>
+                      <option value="Ghana">Ghana</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="checkout-section">
+                <h2 class="d checkout-heading">3. Delivery Method</h2>
+                <label class="radio-card selected" data-ship="standard">
+                  <span class="radio-card-left">
+                    <input type="radio" name="shipping" value="standard" checked>
+                    <span><strong>Standard Delivery</strong><br><small style="color:var(--mute);">2&ndash;5 business days (Complimentary over &#8358;200,000)</small></span>
+                  </span>
+                  <strong>&#8358;5,000</strong>
+                </label>
+                <label class="radio-card" data-ship="express">
+                  <span class="radio-card-left">
+                    <input type="radio" name="shipping" value="express">
+                    <span><strong>Express Courier</strong><br><small style="color:var(--mute);">1&ndash;2 business days</small></span>
+                  </span>
+                  <strong>&#8358;12,000</strong>
+                </label>
+                <label class="radio-card" data-ship="pickup">
+                  <span class="radio-card-left">
+                    <input type="radio" name="shipping" value="pickup">
+                    <span><strong>Showroom Pickup</strong><br><small style="color:var(--mute);">Ready within 24 hours</small></span>
+                  </span>
+                  <strong>Free</strong>
+                </label>
+              </div>
+
+              <div class="checkout-section">
+                <h2 class="d checkout-heading">4. Payment Method</h2>
+                <div class="payment-tabs" id="payment-tabs">
+                  <button type="button" class="payment-tab active" data-pay="card">Card (Demo)</button>
+                  <button type="button" class="payment-tab" data-pay="transfer">Bank Transfer</button>
+                  <button type="button" class="payment-tab" data-pay="pod">Pay on Delivery</button>
+                </div>
+                <div class="payment-panel" id="payment-panel"></div>
+              </div>
+
+              <div id="checkout-error" class="form-error"></div>
+              <button type="submit" class="btn full" id="complete-order-btn" style="padding:16px 24px;margin-top:8px;">
+                Complete Order
+              </button>
+            </div>
+
+            <aside class="checkout-summary-card">
+              <h2 class="d checkout-heading">Order Summary</h2>
+              <div style="max-height:320px;overflow-y:auto;margin-bottom:16px;">
+                ${cart.map((item) => `
+                  <div style="display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);">
+                    <div class="it-thumb">${renderProductArt(item.id)}</div>
+                    <div>
+                      <div style="font-size:12px;">${escapeHTML(item.title)}</div>
+                      <div style="font-size:11px;color:var(--mute);">Size: ${escapeHTML(item.size)} &times; ${item.qty}</div>
+                    </div>
+                    <div style="font-size:12px;">${escapeHTML(formatMoney(item.price * item.qty))}</div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="promo-row">
+                <input type="text" id="promo-input" placeholder="Promo code (try DEMO10)">
+                <button type="button" class="btn outline sm" id="apply-promo-btn">Apply</button>
+              </div>
+
+              <div id="summary-totals"></div>
+            </aside>
+          </form>
+        `;
+
+        renderPaymentPanel();
+        renderSummaryPanel();
+
+        document.querySelectorAll('.radio-card[data-ship]').forEach((card) => {
+          card.addEventListener('click', () => {
+            shippingMethod = card.dataset.ship;
+            document.querySelectorAll('.radio-card[data-ship]').forEach((c) => c.classList.remove('selected'));
+            card.classList.add('selected');
+            card.querySelector('input').checked = true;
+            renderSummaryPanel();
+          });
+        });
+
+        document.querySelectorAll('.payment-tab').forEach((tab) => {
+          tab.addEventListener('click', () => {
+            paymentMethod = tab.dataset.pay;
+            document.querySelectorAll('.payment-tab').forEach((t) => t.classList.remove('active'));
+            tab.classList.add('active');
+            renderPaymentPanel();
+          });
+        });
+
+        document.getElementById('apply-promo-btn').addEventListener('click', () => {
+          const code = document.getElementById('promo-input').value.trim().toUpperCase();
+          if (code === 'DEMO10' || code === 'AURELLE10') {
+            discountRate = 0.10;
+            appliedCode = code;
+            showToast('10% privilege applied');
+            renderSummaryPanel();
+          } else {
+            showToast('Try promo code DEMO10');
+          }
+        });
+
+        document.getElementById('checkout-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const errEl = document.getElementById('checkout-error');
+          const requiredIds = [
+            ['co-email', 'Email address'],
+            ['co-phone', 'Phone number'],
+            ['co-first', 'First name'],
+            ['co-last', 'Last name'],
+            ['co-address', 'Street address'],
+            ['co-city', 'City'],
+            ['co-state', 'State / Region']
+          ];
+          for (const [id, label] of requiredIds) {
+            const val = document.getElementById(id).value.trim();
+            if (!val) {
+              errEl.textContent = `Please enter your ${label}.`;
+              errEl.style.display = 'block';
+              document.getElementById(id).focus();
+              return;
+            }
+          }
+          errEl.style.display = 'none';
+
+          const currentCart = getCart();
+          const { subtotal } = getCartTotals(currentCart);
+          const discount = Math.round(subtotal * discountRate);
+          const shippingCost = calcShipping(subtotal);
+          const total = Math.max(0, subtotal - discount + shippingCost);
+
+          const shippingLabels = {
+            standard: 'Standard Delivery (2–5 days)',
+            express: 'Express Courier (1–2 days)',
+            pickup: 'Showroom Pickup'
+          };
+          const paymentLabels = {
+            card: 'Card (Demo)',
+            transfer: 'Bank Transfer (Demo)',
+            pod: 'Pay on Delivery'
+          };
+
+          const order = {
+            id: 'AUR-' + Math.floor(100000 + Math.random() * 900000),
+            createdAt: new Date().toISOString(),
+            items: currentCart,
+            subtotal,
+            discount,
+            promoCode: appliedCode,
+            shippingCost,
+            total,
+            shippingLabel: shippingLabels[shippingMethod],
+            paymentLabel: paymentLabels[paymentMethod],
+            customer: {
+              email: document.getElementById('co-email').value.trim(),
+              phone: document.getElementById('co-phone').value.trim(),
+              firstName: document.getElementById('co-first').value.trim(),
+              lastName: document.getElementById('co-last').value.trim(),
+              address: document.getElementById('co-address').value.trim(),
+              apartment: document.getElementById('co-apt').value.trim(),
+              city: document.getElementById('co-city').value.trim(),
+              state: document.getElementById('co-state').value.trim(),
+              country: document.getElementById('co-country').value
+            }
+          };
+
+          sessionStorage.setItem(ORDER_KEY, JSON.stringify(order));
+          saveCart([]);
+          window.history.replaceState({}, '', 'checkout.html?confirmed=1');
+          renderConfirmation(order);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+
+      renderCheckout();
+    })();
+  </script>
+</body>
+</html>
